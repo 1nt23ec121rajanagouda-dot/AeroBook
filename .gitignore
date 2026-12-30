@@ -1,0 +1,22 @@
+# Build outputs
+build/
+build-core/
+cmake-build-*/
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# IDE & OS
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Benchmark & local logs
+*.log
+benchmarks/results/*.json
+benchmarks/results/*.csv

@@ -1,0 +1,68 @@
+name: AeroBook CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+
+jobs:
+  core-unit:
+    name: Core-Only C++17 Build & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ libsodium-dev libgtest-dev
+      - name: Configure core-only
+        run: cmake -S . -B build-core -DAEROBOOK_CORE_ONLY=ON -DCMAKE_BUILD_TYPE=Release
+      - name: Build core-only
+        run: cmake --build build-core -j
+      - name: Run unit tests
+        run: ctest --test-dir build-core -L unit --output-on-failure
+      - name: Run core routing benchmark
+        run: ./build-core/aerobook_bench
+
+  mysql-integration:
+    name: MySQL 8.0 Build & Integration Suite
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: aerobook_ci_root_password
+          MYSQL_DATABASE: aerobook_test
+          MYSQL_USER: aerobook
+          MYSQL_PASSWORD: aerobook_ci_password
+        ports:
+          - 13306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=20
+        cmd: --default-time-zone=+00:00 --max-connections=250
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ libsodium-dev libgtest-dev libmysqlclient-dev mysql-client
+      - name: Ensure aerobook_dev database exists
+        run: |
+          mysql -h 127.0.0.1 -P 13306 -u root -paerobook_ci_root_password -e "CREATE DATABASE IF NOT EXISTS aerobook_dev; GRANT ALL PRIVILEGES ON aerobook_dev.* TO 'aerobook'@'%'; GRANT ALL PRIVILEGES ON aerobook_test.* TO 'aerobook'@'%'; FLUSH PRIVILEGES;"
+      - name: Configure full build
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build full suite
+        run: cmake --build build -j
+      - name: Run unit and integration tests
+        env:
+          AEROBOOK_DB_HOST: 127.0.0.1
+          AEROBOOK_DB_PORT: 13306
+          AEROBOOK_DB_USER: aerobook
+          AEROBOOK_DB_PASSWORD: aerobook_ci_password
+          AEROBOOK_DB_NAME: aerobook_dev
+          AEROBOOK_TEST_DB_NAME: aerobook_test
+          AEROBOOK_ENV: development
+        run: ctest --test-dir build --output-on-failure

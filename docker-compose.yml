@@ -1,0 +1,29 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: aerobook-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${AEROBOOK_MYSQL_ROOT_PASSWORD:-aerobook_root_dev_only}
+      MYSQL_DATABASE: ${AEROBOOK_DB_NAME:-aerobook_dev}
+      MYSQL_USER: ${AEROBOOK_DB_USER:-aerobook}
+      MYSQL_PASSWORD: ${AEROBOOK_DB_PASSWORD:-aerobook_local_dev_password_change_me}
+    ports:
+      - "127.0.0.1:${AEROBOOK_DB_PORT:-13306}:3306"
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+00:00
+      - --max-connections=250
+      - --innodb-lock-wait-timeout=10
+    volumes:
+      - aerobook_mysql_data:/var/lib/mysql
+      - ./docker/mysql-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  aerobook_mysql_data:
